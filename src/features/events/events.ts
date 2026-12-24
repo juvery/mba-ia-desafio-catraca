@@ -116,7 +116,7 @@ export async function createEvent(
 }
 
 /** O dono já foi conferido por quem chama, e não muda. */
-function withLockedEvent(
+export function withLockedEvent(
   pool: Pool,
   id: string,
   work: (tx: Tx, event: EventRow) => Promise<ChangeResult>,
@@ -128,7 +128,7 @@ function withLockedEvent(
   });
 }
 
-function refuse(status: 409 | 422, errors: string[], event: EventRow): ChangeResult {
+export function refuse(status: 409 | 422, errors: string[], event: EventRow): ChangeResult {
   return { ok: false, status, errors, event };
 }
 
