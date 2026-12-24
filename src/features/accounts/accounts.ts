@@ -18,6 +18,11 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** Recebe o e-mail já normalizado. */
+export function isValidEmail(email: string): boolean {
+  return email.length <= 254 && EMAIL_FORMAT.test(email);
+}
+
 /** Devolve os dados já limpos e as mensagens do que está errado. */
 export function validateSignup(input: Signup): { values: Signup; errors: string[] } {
   const values = {
@@ -29,7 +34,7 @@ export function validateSignup(input: Signup): { values: Signup; errors: string[
   if (!values.name || values.name.length > 120) {
     errors.push('Informe um nome com até 120 caracteres.');
   }
-  if (values.email.length > 254 || !EMAIL_FORMAT.test(values.email)) {
+  if (!isValidEmail(values.email)) {
     errors.push('Informe um e-mail válido.');
   }
   if (values.password.length < 6 || values.password.length > 200) {
