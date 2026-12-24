@@ -37,7 +37,7 @@ export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstan
   });
   app.addHook('onClose', async () => worker?.stop());
 
-  await app.register(partnerApi({ pool, apiKey: config.partnerApiKey }), {
+  await app.register(partnerApi({ pool, gateway, apiKey: config.partnerApiKey }), {
     prefix: '/api/partner',
   });
 
