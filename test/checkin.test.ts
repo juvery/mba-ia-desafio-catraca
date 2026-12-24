@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { type CheckInResult, checkIn } from '../src/features/checkin/checkin.ts';
 import type { Gateway } from '../src/features/purchases/gateway.ts';
 import {
@@ -109,4 +110,48 @@ test('não confirmado vence já utilizado', async () => {
   assert.equal(await attempt(id, ticket.code), 'admitted');
   await ctx.pool.query("UPDATE tickets SET status = 'refunded' WHERE id = $1", [ticket.id]);
   assert.equal(await attempt(id, ticket.code), 'not_confirmed');
+});
+
+test('F05-C5: check-ins simultâneos do mesmo código liberam uma entrada, em 10 rodadas', async () => {
+  const id = await newEvent();
+  const admitted: number[] = [];
+  for (let round = 0; round < 10; round++) {
+    const { code } = await newTicket(id);
+    const results = await Promise.all(Array.from({ length: 10 }, () => attempt(id, code)));
+    admitted.push(results.filter((result) => result === 'admitted').length);
+    assert.equal(results.filter((result) => result === 'already_used').length, 9);
+  }
+  assert.deepEqual(admitted, Array(10).fill(1));
+});
+
+/** Sonda até alguém neste banco estar parado numa trava, com limite. */
+async function untilBlocked(): Promise<void> {
+  for (let tries = 0; tries < 500; tries++) {
+    const { rowCount } = await ctx.pool.query(
+      `SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    if (rowCount) return;
+    await sleep(10);
+  }
+  assert.fail('o check-in não esperou pela trava do evento');
+}
+
+test('check-in durante um cancelamento espera e lê o estado novo do evento', async () => {
+  const id = await newEvent();
+  const ticket = await newTicket(id);
+  const cancelling = await ctx.pool.connect();
+  let waiting: Promise<CheckInResult>;
+  try {
+    await cancelling.query('BEGIN');
+    await cancelling.query('SELECT 1 FROM events WHERE id = $1 FOR UPDATE', [id]);
+    waiting = attempt(id, ticket.code);
+    await untilBlocked();
+    await cancelling.query("UPDATE events SET status = 'cancelled' WHERE id = $1", [id]);
+    await cancelling.query('COMMIT');
+  } finally {
+    cancelling.release(true);
+  }
+  assert.equal(await waiting, 'event_cancelled');
+  assert.equal(await checkedInAt(ticket), null);
 });
