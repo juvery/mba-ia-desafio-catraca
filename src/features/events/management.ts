@@ -30,9 +30,9 @@ export const STATUS_LABELS: Record<EventStatus, string> = {
   cancelled: 'cancelado',
 };
 
-export function setupManagement(pages: FastifyInstance): void {
-  pages.decorate('managementSections', [] as ManagementSection[]);
-  pages.decorateRequest('ownedEvent', null);
+export function setupManagement(app: FastifyInstance): void {
+  app.decorate('managementSections', [] as ManagementSection[]);
+  app.decorateRequest('ownedEvent', null);
 }
 
 /**

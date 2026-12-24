@@ -21,6 +21,9 @@ export async function buildApp({ pool }: AppDeps): Promise<FastifyInstance> {
     return { status: 'ok' };
   });
 
+  // Na raiz para as seções ficarem alcançáveis por quem monta a aplicação.
+  setupManagement(app);
+
   // Páginas HTML: tudo que usa cookie, sessão e formulário fica neste escopo.
   await app.register(async (pages) => {
     await pages.register(cookie);
@@ -28,7 +31,6 @@ export async function buildApp({ pool }: AppDeps): Promise<FastifyInstance> {
     setupSessions(pages, pool);
     pages.setNotFoundHandler(sendNotFound);
     pages.setErrorHandler(handlePageError);
-    setupManagement(pages);
     registerAccountRoutes(pages, pool);
     registerPublicEventRoutes(pages, pool);
     registerOrganizerRoutes(pages, pool);
