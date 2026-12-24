@@ -5,10 +5,14 @@ import { cancelEvent } from '../src/features/cancellation/cancellation.ts';
 import type { Gateway } from '../src/features/purchases/gateway.ts';
 import { purchaseTicket } from '../src/features/purchases/purchases.ts';
 import { createTestApp, type TestApp } from './support/app.ts';
+import { type Client, createClient } from './support/client.ts';
 
 let ctx: TestApp;
+let a: Client;
 before(async () => {
-  ctx = await createTestApp();
+  // Lenta o bastante para o cancelamento chegar antes, curta para o teste esperar por ela.
+  ctx = await createTestApp({ GATEWAY_SLOW_MS: '1500-1600' });
+  a = await loginAs('organizador.a@catraca.local', 'catraca-a');
 });
 after(() => ctx.close());
 
@@ -200,4 +204,108 @@ test('F06-C3: pagamento aprovado enquanto o cancelamento espera a linha é estor
 
   assert.deepEqual(await cancel, { ok: true });
   assert.deepEqual(await ticketStatuses(id), ['refunded']);
+});
+
+async function loginAs(email: string, password: string): Promise<Client> {
+  const user = createClient(ctx.app);
+  await user.login(email, password);
+  return user;
+}
+
+const cancelPath = (id: string) => `/organizador/eventos/${id}/cancelar`;
+const manage = async (id: string) => (await a.get(`/organizador/eventos/${id}`)).body;
+
+test('F06-C1: o dono cancela pela página de gestão, e o rascunho não', async () => {
+  const id = await newEvent();
+  const page = await manage(id);
+  assert.match(page, /<section id="cancelamento">[\s\S]*<details>[\s\S]*não pode ser desfeito/);
+  assert.ok(page.includes(`action="${cancelPath(id)}"`));
+
+  const response = await a.post(cancelPath(id));
+  assert.equal(response.statusCode, 302);
+  assert.equal(response.headers.location, `/organizador/eventos/${id}`);
+  const after = await manage(id);
+  assert.match(after, /Evento cancelado\./);
+  assert.match(after, /<strong>cancelado<\/strong>/);
+
+  const draft = await newEvent('draft');
+  assert.ok(!(await manage(draft)).includes(cancelPath(draft)));
+  const refused = await a.post(cancelPath(draft));
+  assert.equal(refused.statusCode, 409);
+  assert.match(refused.body, /rascunho não pode ser cancelado/);
+  assert.equal((await eventRow(draft)).status, 'draft');
+});
+
+test('F06-C2: cancelado não oferece nem aceita editar, publicar ou cancelar de novo', async () => {
+  const id = await newEvent();
+  await a.post(cancelPath(id));
+  const page = await manage(id);
+  assert.doesNotMatch(page, /\/(editar|publicar|cancelar)"/);
+
+  const before = await eventRow(id);
+  const form = {
+    name: 'Outro',
+    startsAt: '2099-05-01T20:00',
+    venue: 'Outro lugar',
+    capacity: '9',
+    price: '1,00',
+  };
+  for (const action of ['editar', 'publicar', 'cancelar']) {
+    const response = await a.post(`/organizador/eventos/${id}/${action}`, form);
+    assert.equal(response.statusCode, 409, action);
+    assert.match(response.body, /class="erro"/);
+  }
+  assert.deepEqual(await eventRow(id), before);
+});
+
+test('F06-C3 e C4: Meus ingressos mostra o destino, e a resposta lenta não muda nada', async () => {
+  const id = await newEvent();
+  const participant = await loginAs('participante@catraca.local', 'catraca-p');
+  const buyWith = (last: string) =>
+    participant.post(`/eventos/${id}/comprar`, { cardNumber: `400000000000000${last}` });
+  for (const last of ['3', '4']) assert.equal((await buyWith(last)).statusCode, 302);
+  const confirmed = await newTicket(id, 'confirmed', true);
+  const declined = await newTicket(id, 'declined');
+  await ctx.pool.query(
+    "UPDATE tickets SET participant_id = 'usr_seed_participante' WHERE id = ANY($1)",
+    [[confirmed, declined]],
+  );
+
+  await a.post(cancelPath(id));
+  const expected = ['cancelled', 'cancelled', 'declined', 'refunded'];
+  assert.deepEqual((await ticketStatuses(id)).sort(), expected);
+  await until(async () => (await unprocessed()) === 0);
+  assert.deepEqual((await ticketStatuses(id)).sort(), expected);
+
+  const mine = (await participant.get('/meus-ingressos')).body;
+  assert.equal(mine.match(/<td>cancelado<\/td>/g)?.length, 2);
+  assert.match(mine, /<td>estornado<\/td>/);
+  assert.match(mine, /<td>recusado<\/td>/);
+});
+
+test('F06-C5: só o dono cancela', async () => {
+  const id = await newEvent();
+  const b = await loginAs('organizador.b@catraca.local', 'catraca-b');
+  const participant = await loginAs('participante@catraca.local', 'catraca-p');
+  assert.equal((await b.post(cancelPath(id))).statusCode, 404);
+  assert.equal((await participant.post(cancelPath(id))).statusCode, 403);
+  const visitor = await createClient(ctx.app).post(cancelPath(id));
+  assert.equal(visitor.headers.location, '/entrar');
+  assert.equal((await a.post(cancelPath('evt_nao_existe'))).statusCode, 404);
+  assert.equal((await eventRow(id)).status, 'published');
+});
+
+test('XF-09 e XF-10: cancelado sai da vitrine e não aceita compra', async () => {
+  const id = await newEvent();
+  await ctx.pool.query('UPDATE events SET name = $2 WHERE id = $1', [id, 'Vai sumir']);
+  const participant = await loginAs('participante@catraca.local', 'catraca-p');
+  assert.match((await participant.get('/')).body, /Vai sumir/);
+  await a.post(cancelPath(id));
+  assert.doesNotMatch((await participant.get('/')).body, /Vai sumir/);
+  assert.equal((await participant.get(`/eventos/${id}`)).statusCode, 404);
+  const response = await participant.post(`/eventos/${id}/comprar`, {
+    cardNumber: '4000000000000001',
+  });
+  assert.equal(response.statusCode, 404);
+  assert.deepEqual(await ticketStatuses(id), []);
 });
