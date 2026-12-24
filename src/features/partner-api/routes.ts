@@ -5,6 +5,7 @@ import { toIsoLocal } from '../../shared/dates.ts';
 import { isValidEmail, normalizeEmail } from '../accounts/accounts.ts';
 import type { Gateway } from '../purchases/gateway.ts';
 import {
+  findTicket,
   listEventsWithSeats,
   type PurchaseResult,
   purchaseTicket,
@@ -92,5 +93,12 @@ export function partnerApi({ pool, gateway, apiKey }: PartnerApiDeps) {
         return reply.code(202).send({ ticketId, code, status });
       },
     );
+
+    api.get<{ Params: { ticketId: string } }>('/tickets/:ticketId', async (request, reply) => {
+      const ticket = await findTicket(pool, request.params.ticketId);
+      if (!ticket) return sendError(reply, 404, 'ticket_not_found');
+      const { id: ticketId, code, eventId, status, checkedInAt } = ticket;
+      return { ticketId, code, eventId, status, checkedIn: checkedInAt !== null };
+    });
   };
 }
