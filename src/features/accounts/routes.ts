@@ -63,10 +63,7 @@ function loginPage(
 }
 
 export function registerAccountRoutes(pages: FastifyInstance, pool: Pool): void {
-  // Provisórias: a vitrine (`/`) e a área do organizador passam a ser da F02.
-  pages.get('/', (request, reply) =>
-    sendPage(request, reply, { title: 'Eventos', body: html`<p>Nenhum evento à venda.</p>` }),
-  );
+  // Provisória: a área do organizador passa a ser da F02.
   pages.get('/organizador', { preHandler: requireOrganizer }, (request, reply) =>
     sendPage(request, reply, { title: 'Meus eventos', body: html`` }),
   );

@@ -5,6 +5,7 @@ import type { Config } from './config.ts';
 import type { Pool } from './db.ts';
 import { registerAccountRoutes } from './features/accounts/routes.ts';
 import { sendNotFound, setupSessions } from './features/accounts/session.ts';
+import { registerPublicEventRoutes } from './features/events/public-routes.ts';
 
 export type AppDeps = { pool: Pool; config: Config };
 
@@ -24,6 +25,7 @@ export async function buildApp({ pool }: AppDeps): Promise<FastifyInstance> {
     setupSessions(pages, pool);
     pages.setNotFoundHandler(sendNotFound);
     registerAccountRoutes(pages, pool);
+    registerPublicEventRoutes(pages, pool);
   });
 
   return app;
