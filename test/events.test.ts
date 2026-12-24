@@ -261,6 +261,7 @@ test('lockEvent segura a linha até o fim da transação', async () => {
 
 test('a gestão intercala as seções registradas pela ordem', async () => {
   const id = await createEvent();
+  const registered = ctx.app.managementSections.length;
   const section = (name: string, order: number) => ({
     id: name,
     order,
@@ -272,10 +273,10 @@ test('a gestão intercala as seções registradas pela ordem', async () => {
   try {
     const { body } = await a.get(`/organizador/eventos/${id}`);
     const found = [...body.matchAll(/<section id="([^"]+)">/g)].map((match) => match[1]);
-    assert.deepEqual(found, ['painel', 'publicacao', 'edicao', 'cancelamento']);
+    assert.deepEqual(found, ['painel', 'publicacao', 'edicao', 'check-in', 'cancelamento']);
     assert.ok(body.includes(`painel de ${id}`));
   } finally {
-    ctx.app.managementSections.length = 0;
+    ctx.app.managementSections.length = registered;
   }
 });
 
