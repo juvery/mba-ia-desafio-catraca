@@ -5,7 +5,10 @@ import type { Config } from './config.ts';
 import type { Pool } from './db.ts';
 import { registerAccountRoutes } from './features/accounts/routes.ts';
 import { sendNotFound, setupSessions } from './features/accounts/session.ts';
+import { setupManagement } from './features/events/management.ts';
+import { registerOrganizerRoutes } from './features/events/organizer-routes.ts';
 import { registerPublicEventRoutes } from './features/events/public-routes.ts';
+import { handlePageError } from './http/errors.ts';
 
 export type AppDeps = { pool: Pool; config: Config };
 
@@ -24,8 +27,11 @@ export async function buildApp({ pool }: AppDeps): Promise<FastifyInstance> {
     await pages.register(formbody);
     setupSessions(pages, pool);
     pages.setNotFoundHandler(sendNotFound);
+    pages.setErrorHandler(handlePageError);
+    setupManagement(pages);
     registerAccountRoutes(pages, pool);
     registerPublicEventRoutes(pages, pool);
+    registerOrganizerRoutes(pages, pool);
   });
 
   return app;
