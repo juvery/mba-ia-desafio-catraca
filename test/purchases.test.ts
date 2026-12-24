@@ -4,6 +4,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { buildApp } from '../src/app.ts';
+import { updateEvent } from '../src/features/events/events.ts';
 import { createGateway, type Gateway } from '../src/features/purchases/gateway.ts';
 import {
   availableSeats,
@@ -196,6 +197,43 @@ test('resposta que chega depois de o ingresso sair de pendente não muda nada', 
   await ctx.pool.query("UPDATE tickets SET status = 'cancelled' WHERE id = $1", [ticket]);
   await until(() => processed(ticket));
   assert.equal(await status(ticket), 'cancelled');
+});
+
+const edit = (eventId: string, capacity: string, price = '100,00') =>
+  updateEvent(ctx.pool, eventId, {
+    name: 'Rajada',
+    venue: 'Galpão',
+    startsAt: '2099-01-01T20:00',
+    capacity,
+    price,
+  });
+
+test('XF-04: a lotação não fica abaixo das vagas ocupadas, e o preço novo só vale depois', async () => {
+  const id = await newEvent(3);
+  const first = await bought(id, CARD, never);
+  const second = await bought(id, CARD, never);
+  await ctx.pool.query("UPDATE tickets SET status = 'confirmed' WHERE id = $1", [first]);
+  const refused = await edit(id, '1');
+  assert.ok(!refused.ok && refused.status === 422);
+  assert.match(refused.errors.join(), /vagas ocupadas \(2\)/);
+  assert.equal((await edit(id, '2')).ok, true);
+  assert.deepEqual(await buy(id), { ok: false, error: 'sold_out' });
+  assert.equal((await edit(id, '4', '150,00')).ok, true);
+  const third = await bought(id, CARD, never);
+  const prices = await Promise.all([first, second, third].map((t) => findTicket(ctx.pool, t)));
+  assert.deepEqual(
+    prices.map((ticket) => ticket?.priceCents),
+    [10_000, 10_000, 15_000],
+  );
+});
+
+test('XF-04: edição e compra simultâneas nunca deixam a lotação abaixo das ocupadas', async () => {
+  for (let round = 0; round < 10; round++) {
+    const id = await newEvent(5);
+    await Promise.all([...Array.from({ length: 8 }, () => buy(id)), edit(id, '2')]);
+    const { rows } = await ctx.pool.query('SELECT capacity FROM events WHERE id = $1', [id]);
+    assert.ok((await count(id)) <= rows[0].capacity, `rodada ${round}`);
+  }
 });
 
 test('F03-C8: pagamento pendente é resolvido depois de reiniciar a aplicação', async (t) => {
