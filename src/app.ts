@@ -37,7 +37,9 @@ export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstan
   });
   app.addHook('onClose', async () => worker?.stop());
 
-  await app.register(partnerApi({ apiKey: config.partnerApiKey }), { prefix: '/api/partner' });
+  await app.register(partnerApi({ pool, apiKey: config.partnerApiKey }), {
+    prefix: '/api/partner',
+  });
 
   // Páginas HTML: tudo que usa cookie, sessão e formulário fica neste escopo.
   await app.register(async (pages) => {

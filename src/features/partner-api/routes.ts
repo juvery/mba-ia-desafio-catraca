@@ -1,7 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { Pool } from '../../db.ts';
+import { toIsoLocal } from '../../shared/dates.ts';
+import { listEventsWithSeats } from '../purchases/purchases.ts';
 
-export type PartnerApiDeps = { apiKey: string };
+export type PartnerApiDeps = { pool: Pool; apiKey: string };
 
 function sendError(reply: FastifyReply, status: number, error: string): FastifyReply {
   return reply.code(status).send({ error });
@@ -17,7 +20,7 @@ function keyChecker(apiKey: string): (header: unknown) => boolean {
 }
 
 /** API de parceiros. Escopo próprio: sem sessão, sem cookie e com erros sempre em JSON. */
-export function partnerApi({ apiKey }: PartnerApiDeps) {
+export function partnerApi({ pool, apiKey }: PartnerApiDeps) {
   return async (api: FastifyInstance): Promise<void> => {
     const isValidKey = keyChecker(apiKey);
     // Em `onRequest`, antes de ler o corpo: sem chave, nada mais é examinado.
@@ -25,5 +28,16 @@ export function partnerApi({ apiKey }: PartnerApiDeps) {
       if (!isValidKey(request.headers['x-api-key'])) return sendError(reply, 401, 'unauthorized');
     });
     api.setNotFoundHandler((_request, reply) => sendError(reply, 404, 'not_found'));
+
+    api.get('/events', async () => {
+      const events = await listEventsWithSeats(pool);
+      return events.map(({ id, name, startsAt, priceCents, availableSeats }) => ({
+        id,
+        name,
+        startsAt: toIsoLocal(startsAt),
+        priceCents,
+        availableSeats,
+      }));
+    });
   };
 }
