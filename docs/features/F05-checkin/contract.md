@@ -63,7 +63,8 @@
 - Então: 404, 403 e redirecionamento para o login. O ingresso continua sem check-in.
 
 ### F05-I10 · Check-in na página de gestão
-- Então: o endereço de gestão de cada evento de A tem o campo de check-in, e a mensagem aparece nesse mesmo endereço.
+- Dado: dois eventos publicados de A.
+- Então: o endereço de gestão de cada um tem o campo de check-in, e a mensagem aparece nesse mesmo endereço. Em evento cancelado, vale F05-I04: a mensagem entra no lugar do campo.
 
 ### F05-I11 · Do pendente à entrada
 - Quando: compra na vitrine com final `0003`; check-in antes e depois da aprovação; e o mesmo com final `0004`.
