@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { syncBuiltinESMExports } from 'node:module';
 import { after, before, test } from 'node:test';
-import type { Gateway } from '../src/features/purchases/gateway.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { buildApp } from '../src/app.ts';
+import { createGateway, type Gateway } from '../src/features/purchases/gateway.ts';
 import {
   availableSeats,
   countOccupiedSeats,
@@ -141,4 +143,72 @@ test('só pendentes e confirmados ocupam vaga', async () => {
   assert.equal(listed?.availableSeats, 3);
   assert.equal(availableSeats({ capacity: 1, status: 'published' }, 2), 0);
   assert.equal(availableSeats({ capacity: 5, status: 'cancelled' }, 0), 0);
+});
+
+const status = async (ticketId: string) => (await findTicket(ctx.pool, ticketId))?.status;
+
+/** Sonda até a condição valer, com limite. */
+async function until(condition: () => Promise<boolean>): Promise<void> {
+  for (let attempt = 0; attempt < 500; attempt++) {
+    if (await condition()) return;
+    await sleep(10);
+  }
+  assert.fail('a condição não se cumpriu em 5 s');
+}
+
+const processed = async (ticketId: string) =>
+  (await ctx.pool.query('SELECT processed_at FROM payments WHERE ticket_id = $1', [ticketId]))
+    .rows[0].processed_at !== null;
+
+async function bought(eventId: string, card: string, gateway: Gateway): Promise<string> {
+  const result = await buy(eventId, card, gateway);
+  assert.ok(result.ok);
+  return result.ticket.id;
+}
+
+test('F03-C2 e C3: o worker confirma ou recusa conforme o cartão, e a recusa libera a vaga', async () => {
+  const id = await newEvent(5);
+  const gateway = createGateway(ctx.config.gateway);
+  const cases = [
+    ['4000000000000001', 'confirmed'],
+    ['4000000000000002', 'declined'],
+    ['4000000000000003', 'confirmed'],
+    ['4000000000000004', 'declined'],
+    ['4000000000009999', 'declined'],
+  ] as const;
+  const tickets: string[] = [];
+  for (const [card] of cases) tickets.push(await bought(id, card, gateway));
+  assert.equal(await countOccupiedSeats(ctx.pool, id), 5);
+  await until(async () => (await Promise.all(tickets.map(processed))).every(Boolean));
+  assert.deepEqual(
+    await Promise.all(tickets.map(status)),
+    cases.map(([, expected]) => expected),
+  );
+  assert.equal(await countOccupiedSeats(ctx.pool, id), 2);
+});
+
+test('resposta que chega depois de o ingresso sair de pendente não muda nada', async () => {
+  const id = await newEvent();
+  const later: Gateway = {
+    submit: () => ({ outcome: 'approved', respondAt: new Date(Date.now() + 300) }),
+  };
+  const ticket = await bought(id, CARD, later);
+  await ctx.pool.query("UPDATE tickets SET status = 'cancelled' WHERE id = $1", [ticket]);
+  await until(() => processed(ticket));
+  assert.equal(await status(ticket), 'cancelled');
+});
+
+test('F03-C8: pagamento pendente é resolvido depois de reiniciar a aplicação', async (t) => {
+  // Para a aplicação sem apagar o banco: só assim nenhum worker está de pé.
+  await ctx.app.close();
+  const id = await newEvent();
+  const now: Gateway = { submit: () => ({ outcome: 'approved', respondAt: new Date() }) };
+  const ticket = await bought(id, CARD, now);
+  await sleep(100);
+  assert.equal(await status(ticket), 'pending');
+
+  const restarted = await buildApp({ pool: ctx.pool, config: ctx.config });
+  t.after(() => restarted.close());
+  await restarted.ready();
+  await until(async () => (await status(ticket)) === 'confirmed');
 });
