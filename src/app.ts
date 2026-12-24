@@ -7,6 +7,7 @@ import { registerAccountRoutes } from './features/accounts/routes.ts';
 import { sendNotFound, setupSessions } from './features/accounts/session.ts';
 import { registerCancellationRoutes } from './features/cancellation/routes.ts';
 import { registerCheckInRoutes } from './features/checkin/routes.ts';
+import { registerDashboardSection } from './features/dashboard/routes.ts';
 import { setupManagement } from './features/events/management.ts';
 import { registerOrganizerRoutes } from './features/events/organizer-routes.ts';
 import { registerPublicEventRoutes } from './features/events/public-routes.ts';
@@ -56,6 +57,7 @@ export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstan
     registerOrganizerRoutes(pages, pool);
     registerCancellationRoutes(pages, pool);
     registerCheckInRoutes(pages, pool);
+    registerDashboardSection(pages);
   });
 
   return app;
