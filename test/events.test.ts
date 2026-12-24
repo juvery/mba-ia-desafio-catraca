@@ -273,7 +273,9 @@ test('a gestão intercala as seções registradas pela ordem', async () => {
   try {
     const { body } = await a.get(`/organizador/eventos/${id}`);
     const found = [...body.matchAll(/<section id="([^"]+)">/g)].map((match) => match[1]);
-    assert.deepEqual(found, ['painel', 'publicacao', 'edicao', 'check-in', 'cancelamento']);
+    // O primeiro 'painel' é o de F07; o segundo é o falso, registrado depois.
+    const expected = ['painel', 'painel', 'publicacao', 'edicao', 'check-in', 'cancelamento'];
+    assert.deepEqual(found, expected);
     assert.ok(body.includes(`painel de ${id}`));
   } finally {
     ctx.app.managementSections.length = registered;
