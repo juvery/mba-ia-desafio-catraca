@@ -42,7 +42,7 @@ setFlash(request, message): Promise<void>
 sendPage(request, reply, { title, body, status? })  // layout com menu conforme o papel e o flash
 ```
 
-- `src/shared/ids.ts`: `newId(prefix)`, aleatório e seguro para URL.
+- `src/shared/ids.ts`: `newId(prefix)`, aleatório e seguro para URL. O prefixo vem com o sublinhado, ex.: `newId('usr_')`.
 - As rotas de `/api/partner` (F04) não usam cookie: o hook de sessão e o de origem ficam num plugin que envolve só as páginas HTML.
 - Menu: visitante vê Entrar e Criar conta; participante vê Meus ingressos e Sair; organizador vê Meus eventos e Sair. `/meus-ingressos` só passa a existir em F03.
 - 403 e 404 das páginas HTML usam o layout, com mensagem em português.

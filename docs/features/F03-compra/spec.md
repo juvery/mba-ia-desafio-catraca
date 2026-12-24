@@ -39,7 +39,7 @@ Em `updateEvent`, depois de travar o evento, lotação menor que as ocupadas é 
 ## O que as outras features usam
 
 ```ts
-// src/features/purchases/purchases.ts
+// src/features/purchases/purchases.ts (as contagens ficam em seats.ts, para evitar import circular)
 purchaseTicket(pool, gateway, { eventId, buyerEmail, participantId: string | null, channel, cardNumber }):
   Promise<{ ok: true; ticket: TicketRow } | { ok: false; error: 'invalid_card' | 'event_not_available' | 'sold_out' }>
 countOccupiedSeats(db, eventId): Promise<number>
@@ -51,5 +51,5 @@ TICKET_STATUS_LABELS                                  // pending -> 'pendente' e
 ```
 
 - Código: 8 caracteres de `ABCDEFGHJKLMNPQRSTUVWXY23456789`, sem os que se confundem. Colisão gera outro código, sem falhar a compra.
-- O worker inicia e para junto com a aplicação (`onReady` e `onClose`), busca lotes com `FOR UPDATE SKIP LOCKED` e registra erro sem morrer.
+- O worker inicia e para junto com a aplicação (`onReady` e `onClose`), aplica um pagamento por transação, com `FOR UPDATE SKIP LOCKED`, até esvaziar os vencidos, e registra erro sem morrer. Um lote numa transação só seguraria vários ingressos e poderia formar impasse com F06.
 - Ordem das travas no worker: ele não trava o evento. O `UPDATE` condicional do ingresso basta, e isso evita impasse com F06.

@@ -51,7 +51,7 @@ lockEvent(tx, id): Promise<EventRow | null>           // SELECT ... FOR UPDATE
 
 // src/features/events/management.ts
 type ManagementSection = { id: string; order: number; render(ctx: { event: EventRow; db: Db }): Promise<SafeHtml | null> };
-managementSections: ManagementSection[]                // instância por app, não global do módulo
+app.managementSections: ManagementSection[]            // uma lista por aplicação; cada feature usa push
 loadOwnedEvent                                         // preHandler: dono ou 404, em GET e POST; põe o evento na request
 renderManagement(request, reply, event, { status?, errors?, values? })
 ```

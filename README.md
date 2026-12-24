@@ -97,7 +97,7 @@ A compra grava o ingresso pendente e o pagamento na mesma transação e responde
 
 ### Como a avaliação foi isolada do implementador
 
-- Cada feature foi implementada por um subagente e avaliada por outro, criado do zero, sem o histórico nem o resumo do primeiro. O avaliador recebe o contrato, o `AGENTS.md` e o produto no ar, e não pode alterar código.
+- Cada feature foi implementada por um subagente (a F01 teve ainda um ajuste pequeno do orquestrador, antes da avaliação) e avaliada por outro, criado do zero, sem o histórico nem o resumo do primeiro. O avaliador recebe o contrato, o `AGENTS.md` e o produto no ar, e não pode alterar código.
 - Cada avaliação é um arquivo novo, com commit avaliado, modelo, veredito e evidência por item. O gate reprova se um relatório commitado mudar.
 - A F05 foi reprovada na primeira avaliação. O item F05-I10 pedia o campo de check-in também em evento cancelado, o que contradiz a R10. O contrato foi corrigido e um terceiro agente refez a avaliação inteira. Os dois relatórios estão no repositório.
 
