@@ -345,3 +345,34 @@ test('XW-02: o cancelamento aparece na API de parceiros', async () => {
   assert.equal((await get(`/tickets/${fast}`)).status, 'refunded');
   assert.equal((await get(`/tickets/${slow}`)).status, 'cancelled');
 });
+
+test('XW-03: depois do cancelamento, o check-in responde Evento cancelado', async () => {
+  const id = await newEvent();
+  const participant = await loginAs('participante@catraca.local', 'catraca-p');
+  for (let n = 0; n < 2; n++) {
+    await participant.post(`/eventos/${id}/comprar`, { cardNumber: '4000000000000001' });
+  }
+  await until(async () => (await ticketStatuses(id)).join() === 'confirmed,confirmed');
+  const { rows } = await ctx.pool.query('SELECT id, code FROM tickets WHERE event_id = $1', [id]);
+  const [entered, waiting] = rows;
+
+  // A mensagem de uso único, e não o texto fixo que a seção mostra no evento cancelado.
+  const checkIn = async (code: string) => {
+    const response = await a.post(`/organizador/eventos/${id}/check-in`, { code });
+    assert.equal(response.statusCode, 302);
+    return /class="aviso" role="status">([^<]*)</.exec(await manage(id))?.[1];
+  };
+  assert.equal(await checkIn(entered.code), 'Entrada liberada');
+  const enteredAt = async (ticketId: string) =>
+    (await ctx.pool.query('SELECT checked_in_at FROM tickets WHERE id = $1', [ticketId])).rows[0]
+      .checked_in_at;
+  const firstEntry = await enteredAt(entered.id);
+
+  assert.equal((await a.post(cancelPath(id))).statusCode, 302);
+
+  assert.equal(await checkIn(waiting.code), 'Evento cancelado');
+  assert.equal(await checkIn(entered.code), 'Evento cancelado');
+  assert.deepEqual(await ticketStatuses(id), ['refunded', 'refunded']);
+  assert.equal(await enteredAt(waiting.id), null);
+  assert.deepEqual(await enteredAt(entered.id), firstEntry);
+});
