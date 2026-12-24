@@ -296,3 +296,24 @@ test('XF-08: pendente não entra, aprovado entra e recusado nunca entra', async 
   assert.equal(await submitCode(id, approved.code), 'Entrada liberada');
   assert.equal(await submitCode(id, declined.code), 'Ingresso não confirmado');
 });
+
+test('XW-01: ingresso vendido pela API entra no check-in e a consulta passa a dizer', async () => {
+  const id = await newEvent();
+  const headers = { 'x-api-key': ctx.config.partnerApiKey };
+  const purchase = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/partner/events/${id}/purchases`,
+    headers,
+    payload: { buyerEmail: 'parceiro@exemplo.com', cardNumber: '4000000000000001' },
+  });
+  assert.equal(purchase.statusCode, 202);
+  const { ticketId, code } = purchase.json<{ ticketId: string; code: string }>();
+  const lookup = async () =>
+    (await ctx.app.inject({ url: `/api/partner/tickets/${ticketId}`, headers })).json();
+
+  await until(async () => (await lookup()).status === 'confirmed');
+  const before = await lookup();
+  assert.equal(before.checkedIn, false);
+  assert.equal(await submitCode(id, code), 'Entrada liberada');
+  assert.deepEqual(await lookup(), { ...before, checkedIn: true });
+});
