@@ -9,6 +9,7 @@ import { registerCancellationRoutes } from './features/cancellation/routes.ts';
 import { setupManagement } from './features/events/management.ts';
 import { registerOrganizerRoutes } from './features/events/organizer-routes.ts';
 import { registerPublicEventRoutes } from './features/events/public-routes.ts';
+import { partnerApi, rewritePartnerUrl } from './features/partner-api/routes.ts';
 import { createGateway } from './features/purchases/gateway.ts';
 import { type PaymentWorker, startPaymentWorker } from './features/purchases/payment-worker.ts';
 import { registerPurchaseRoutes } from './features/purchases/routes.ts';
@@ -18,7 +19,7 @@ export type AppDeps = { pool: Pool; config: Config };
 
 /** Raiz de composição: monta a aplicação e registra cada feature. */
 export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, rewriteUrl: rewritePartnerUrl });
 
   app.get('/health', async () => {
     await pool.query('SELECT 1');
@@ -36,6 +37,10 @@ export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstan
     worker = startPaymentWorker(pool, config.paymentPollMs);
   });
   app.addHook('onClose', async () => worker?.stop());
+
+  await app.register(partnerApi({ pool, gateway, apiKey: config.partnerApiKey }), {
+    prefix: '/api/partner',
+  });
 
   // Páginas HTML: tudo que usa cookie, sessão e formulário fica neste escopo.
   await app.register(async (pages) => {

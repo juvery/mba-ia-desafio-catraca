@@ -10,6 +10,7 @@ Venda de ingressos para eventos pequenos. Um processo Node com HTML renderizado 
 | Derrubar tudo (os dados ficam) | `./scripts/down.sh` |
 | Derrubar e apagar os dados | `./scripts/down.sh --clean` |
 | Rodar os gates | `./scripts/gates.sh` |
+| Percorrer os passos 2 a 16 do Fluxo do avaliador no produto no ar (precisa de Node) | `node scripts/fluxo-avaliador.mjs` |
 | Consultar o banco do produto no ar | `./scripts/sql.sh "SELECT ..."` |
 | Arrumar formatação e lint | `npx biome check --write .` |
 
