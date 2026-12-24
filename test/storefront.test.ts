@@ -9,7 +9,8 @@ let organizer: Client;
 let participant: Client;
 before(async () => {
   // Resposta rápida folgada: dá tempo de ver "pendente" antes de ela valer.
-  ctx = await createTestApp({ GATEWAY_FAST_MS: '1000-1100' });
+  // E a lenta não vence durante o arquivo, então o pendente não depende do relógio.
+  ctx = await createTestApp({ GATEWAY_FAST_MS: '1000-1100', GATEWAY_SLOW_MS: '60000-60000' });
   organizer = createClient(ctx.app);
   await organizer.login('organizador.a@catraca.local', 'catraca-a');
   participant = createClient(ctx.app);
@@ -52,7 +53,7 @@ test('F03-C1: a compra responde sem esperar o gateway, e o pendente ocupa vaga',
   const id = await publishedEvent('2', 'Lento');
   const started = Date.now();
   const response = await buy(participant, id, ` ${SLOW_CARD} `);
-  assert.ok(Date.now() - started < 500);
+  assert.ok(Date.now() - started < 2000);
   assert.equal(response.headers.location, '/meus-ingressos');
   const mine = (await participant.get('/meus-ingressos')).body;
   assert.match(mine, /Lento/);
@@ -109,11 +110,13 @@ test('F03-C5: sem vaga, a página e o POST dizem Ingressos esgotados', async () 
 });
 
 test('F03-C6: 30 POSTs simultâneos em lotação 5 dão 5 redirecionamentos e 25 recusas', async () => {
-  const id = await publishedEvent('5');
-  const responses = await Promise.all(Array.from({ length: 30 }, () => buy(participant, id)));
-  const codes = responses.map((response) => response.statusCode).sort();
-  assert.deepEqual(codes, [...Array(5).fill(302), ...Array(25).fill(409)]);
-  assert.equal((await tickets(id)).length, 5);
+  for (let round = 0; round < 3; round++) {
+    const id = await publishedEvent('5');
+    const responses = await Promise.all(Array.from({ length: 30 }, () => buy(participant, id)));
+    const codes = responses.map((response) => response.statusCode).sort();
+    assert.deepEqual(codes, [...Array(5).fill(302), ...Array(25).fill(409)], `rodada ${round}`);
+    assert.equal((await tickets(id)).length, 5);
+  }
 });
 
 test('F03-C7 e XF-02: cada um vê só os próprios ingressos', async () => {

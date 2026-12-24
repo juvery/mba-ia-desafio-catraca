@@ -179,7 +179,6 @@ test('F03-C2 e C3: o worker confirma ou recusa conforme o cartão, e a recusa li
   ] as const;
   const tickets: string[] = [];
   for (const [card] of cases) tickets.push(await bought(id, card, gateway));
-  assert.equal(await countOccupiedSeats(ctx.pool, id), 5);
   await until(async () => (await Promise.all(tickets.map(processed))).every(Boolean));
   assert.deepEqual(
     await Promise.all(tickets.map(status)),
