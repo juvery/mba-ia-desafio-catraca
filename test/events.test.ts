@@ -278,3 +278,41 @@ test('a gestão intercala as seções registradas pela ordem', async () => {
     ctx.app.managementSections.length = 0;
   }
 });
+
+/** Espera a requisição parar na trava de quem segura o evento. */
+async function waitForBlockedQuery(): Promise<void> {
+  for (let attempt = 0; attempt < 500; attempt++) {
+    const { rowCount } = await ctx.pool.query(
+      `SELECT 1 FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    if (rowCount) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+test('editar e publicar decidem pelo estado lido depois da trava', async () => {
+  for (const action of ['publicar', 'editar', 'publicar', 'editar']) {
+    const id = action === 'editar' ? await publishedEvent() : await createEvent();
+    const before = await row(id);
+    const holder = await ctx.pool.connect();
+    try {
+      await holder.query('BEGIN');
+      await lockEvent(holder, id);
+      const pending = a.post(`/organizador/eventos/${id}/${action}`, {
+        ...valid(),
+        name: 'Não deve gravar',
+      });
+      await waitForBlockedQuery();
+      // Um cancelamento que ganhou a trava: quem esperava tem de ler o estado novo.
+      await holder.query("UPDATE events SET status = 'cancelled' WHERE id = $1", [id]);
+      await holder.query('COMMIT');
+      const response = await pending;
+      assert.equal(response.statusCode, 409, action);
+      assert.match(response.body, /foi cancelado/);
+    } finally {
+      holder.release();
+    }
+    assert.deepEqual(await row(id), { ...before, status: 'cancelled' });
+  }
+});
