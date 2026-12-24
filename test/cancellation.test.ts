@@ -123,9 +123,9 @@ const unprocessed = async () =>
     .rows[0].n as number;
 
 const ticketStatuses = async (eventId: string): Promise<string[]> =>
-  (await ctx.pool.query('SELECT status FROM tickets WHERE event_id = $1', [eventId])).rows.map(
-    (row) => row.status,
-  );
+  (
+    await ctx.pool.query('SELECT status FROM tickets WHERE event_id = $1 ORDER BY id', [eventId])
+  ).rows.map((row) => row.status);
 
 test('F06-C4: cancelamento no meio das respostas do gateway, em 10 rodadas', async (t) => {
   // O worker só registra a falha: sem olhar o log, um impasse passaria despercebido.
@@ -225,7 +225,7 @@ test('F06-C1: o dono cancela pela página de gestão, e o rascunho não', async 
   assert.equal(response.statusCode, 302);
   assert.equal(response.headers.location, `/organizador/eventos/${id}`);
   const after = await manage(id);
-  assert.match(after, /Evento cancelado\./);
+  assert.match(after, /class="aviso" role="status">Evento cancelado\./);
   assert.match(after, /<strong>cancelado<\/strong>/);
 
   const draft = await newEvent('draft');
