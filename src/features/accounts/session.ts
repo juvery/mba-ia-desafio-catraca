@@ -123,7 +123,11 @@ export function sendNotFound(request: FastifyRequest, reply: FastifyReply): Prom
 
 function requireRole(role: Role) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!request.user) return reply.redirect(`/entrar?next=${encodeURIComponent(request.url)}`);
+    if (!request.user) {
+      // O login volta por GET: o endereço de um POST não teria página para mostrar.
+      const next = request.method === 'GET' ? `?next=${encodeURIComponent(request.url)}` : '';
+      return reply.redirect(`/entrar${next}`);
+    }
     if (request.user.role !== role) return sendForbidden(request, reply);
   };
 }
