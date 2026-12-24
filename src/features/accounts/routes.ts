@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from '../../db.ts';
+import { errorList, field } from '../../http/form.ts';
 import { html } from '../../http/html.ts';
 import {
   authenticate,
@@ -9,14 +10,7 @@ import {
   type Signup,
   validateSignup,
 } from './accounts.ts';
-import { endSession, requireOrganizer, sendPage, startSession } from './session.ts';
-
-/** Campo de formulário como texto. Ausente ou repetido vira vazio, para a validação recusar. */
-function field(source: unknown, name: string): string {
-  const value = (source as Record<string, unknown> | undefined)?.[name];
-  // O Postgres não aceita o caractere nulo em texto.
-  return typeof value === 'string' ? value.replaceAll('\0', '') : '';
-}
+import { endSession, sendPage, startSession } from './session.ts';
 
 /** Só caminho local, em ASCII visível: barra dupla ou invertida levaria a outro site. */
 function localPath(next: string): string | null {
@@ -33,7 +27,7 @@ function signupPage(
     status: errors.length ? 422 : 200,
     title: 'Criar conta',
     body: html`
-      ${errors.map((error) => html`<p class="erro" role="alert">${error}</p>`)}
+      ${errorList(errors)}
       <form method="post" action="/cadastro">
         <label>Nome <input name="name" value="${name}" required maxlength="120"></label>
         <label>E-mail <input type="email" name="email" value="${email}" required maxlength="254"></label>
@@ -52,7 +46,7 @@ function loginPage(
     status: failed ? 401 : 200,
     title: 'Entrar',
     body: html`
-      ${failed ? html`<p class="erro" role="alert">${INVALID_CREDENTIALS}</p>` : null}
+      ${errorList(failed ? [INVALID_CREDENTIALS] : [])}
       <form method="post" action="/entrar">
         <input type="hidden" name="next" value="${next}">
         <label>E-mail <input type="email" name="email" value="${email}" required></label>
@@ -63,14 +57,6 @@ function loginPage(
 }
 
 export function registerAccountRoutes(pages: FastifyInstance, pool: Pool): void {
-  // Provisórias: a vitrine (`/`) e a área do organizador passam a ser da F02.
-  pages.get('/', (request, reply) =>
-    sendPage(request, reply, { title: 'Eventos', body: html`<p>Nenhum evento à venda.</p>` }),
-  );
-  pages.get('/organizador', { preHandler: requireOrganizer }, (request, reply) =>
-    sendPage(request, reply, { title: 'Meus eventos', body: html`` }),
-  );
-
   pages.get('/cadastro', (request, reply) => signupPage(request, reply, { name: '', email: '' }));
 
   pages.post('/cadastro', async (request, reply) => {

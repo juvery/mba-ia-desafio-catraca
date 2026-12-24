@@ -46,6 +46,7 @@ Status do ingresso, com o rótulo da interface e o valor na API: pendente (`pend
 ### Decisões sobre pontos em que o brief é omisso
 
 - **Evento que já começou:** continua à venda e aceitando check-in enquanto estiver publicado. O brief só exige data futura ao criar e ao editar.
+- **Publicar rascunho cujo início já passou:** é aceito, pelo mesmo motivo.
 - **Cancelar rascunho:** é recusado. R11 fala em cancelar evento publicado.
 - **Organizador comprando:** é recusado na vitrine. R06 dá a compra ao participante e ao parceiro.
 - **Evento de outro organizador:** responde igual a evento inexistente (404), para não revelar que ele existe.

@@ -3,7 +3,7 @@
   "updatedAt": "2026-12-24",
   "features": {
     "F01": { "name": "Contas e acesso", "wave": 1, "status": "concluida", "latestReport": "docs/features/F01-contas/reports/2026-12-24T0819-avaliacao.md" },
-    "F02": { "name": "Eventos", "wave": 2, "status": "pendente", "latestReport": null },
+    "F02": { "name": "Eventos", "wave": 2, "status": "concluida", "latestReport": "docs/features/F02-eventos/reports/2026-12-24T0832-avaliacao.md" },
     "F03": { "name": "Compra e pagamento", "wave": 3, "status": "pendente", "latestReport": null },
     "F04": { "name": "API de parceiros", "wave": 4, "status": "pendente", "latestReport": null },
     "F05": { "name": "Check-in", "wave": 4, "status": "pendente", "latestReport": null },
