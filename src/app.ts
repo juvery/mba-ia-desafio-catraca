@@ -8,6 +8,7 @@ import { sendNotFound, setupSessions } from './features/accounts/session.ts';
 import { setupManagement } from './features/events/management.ts';
 import { registerOrganizerRoutes } from './features/events/organizer-routes.ts';
 import { registerPublicEventRoutes } from './features/events/public-routes.ts';
+import { partnerApi } from './features/partner-api/routes.ts';
 import { createGateway } from './features/purchases/gateway.ts';
 import { type PaymentWorker, startPaymentWorker } from './features/purchases/payment-worker.ts';
 import { registerPurchaseRoutes } from './features/purchases/routes.ts';
@@ -35,6 +36,8 @@ export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstan
     worker = startPaymentWorker(pool, config.paymentPollMs);
   });
   app.addHook('onClose', async () => worker?.stop());
+
+  await app.register(partnerApi({ apiKey: config.partnerApiKey }), { prefix: '/api/partner' });
 
   // Páginas HTML: tudo que usa cookie, sessão e formulário fica neste escopo.
   await app.register(async (pages) => {
