@@ -55,6 +55,27 @@ function handleError(error: FastifyError, request: FastifyRequest, reply: Fastif
   return sendError(reply, 500, 'internal_error');
 }
 
+function isRoutable(segment: string): boolean {
+  try {
+    decodeURIComponent(segment);
+    return segment.length <= 100;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * O roteador recusa id com `%` malformado ou longo demais antes de qualquer hook, com o formato
+ * e o status do framework. Trocado por um que não existe, o pedido segue o caminho normal:
+ * chave, corpo e 404.
+ */
+export function rewritePartnerUrl({ url = '/' }: { url?: string | undefined }): string {
+  if (!url.startsWith('/api/partner/')) return url;
+  const [path = '', ...query] = url.split('?');
+  const segments = path.split('/').map((segment) => (isRoutable(segment) ? segment : '-'));
+  return [segments.join('/'), ...query].join('?');
+}
+
 /** API de parceiros. Escopo próprio: sem sessão, sem cookie e com erros sempre em JSON. */
 export function partnerApi({ pool, gateway, apiKey }: PartnerApiDeps) {
   return async (api: FastifyInstance): Promise<void> => {
