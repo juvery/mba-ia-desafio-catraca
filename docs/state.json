@@ -1,0 +1,13 @@
+{
+  "prd": "docs/PRD.md",
+  "updatedAt": "2026-12-24",
+  "features": {
+    "F01": { "name": "Contas e acesso", "wave": 1, "status": "pendente", "latestReport": null },
+    "F02": { "name": "Eventos", "wave": 2, "status": "pendente", "latestReport": null },
+    "F03": { "name": "Compra e pagamento", "wave": 3, "status": "pendente", "latestReport": null },
+    "F04": { "name": "API de parceiros", "wave": 4, "status": "pendente", "latestReport": null },
+    "F05": { "name": "Check-in", "wave": 4, "status": "pendente", "latestReport": null },
+    "F06": { "name": "Cancelamento", "wave": 4, "status": "pendente", "latestReport": null },
+    "F07": { "name": "Painel", "wave": 5, "status": "pendente", "latestReport": null }
+  }
+}
