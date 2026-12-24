@@ -2,6 +2,7 @@ import { type Db, type Pool, type Tx, withTransaction } from '../../db.ts';
 import { parseLocalDateTime } from '../../shared/dates.ts';
 import { newId } from '../../shared/ids.ts';
 import { parseReais } from '../../shared/money.ts';
+import { countOccupiedSeats } from '../purchases/seats.ts';
 
 export type EventStatus = 'draft' | 'published' | 'cancelled';
 export type EventRow = {
@@ -139,6 +140,12 @@ export function updateEvent(pool: Pool, id: string, input: EventInput): Promise<
     const checked = validateEvent(input);
     if ('errors' in checked) return refuse(422, checked.errors, event);
     const { name, venue, startsAt, capacity, priceCents } = checked.data;
+    // A mesma trava da compra: ninguém ocupa vaga entre esta contagem e a gravação.
+    const occupied = await countOccupiedSeats(tx, id);
+    if (capacity < occupied) {
+      const message = `A lotação não pode ficar abaixo das vagas ocupadas (${occupied}).`;
+      return refuse(422, [message], event);
+    }
     await tx.query(
       `UPDATE events SET name = $2, venue = $3, starts_at = $4, capacity = $5, price_cents = $6
         WHERE id = $1`,
