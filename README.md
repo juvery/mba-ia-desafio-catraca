@@ -85,7 +85,7 @@ Vitrine e API chamam a mesma função, `purchaseTicket`. Ela abre uma transaçã
 
 O passo 2 precisa ser um comando separado. Em `READ COMMITTED`, quem conta no mesmo comando que esperou a trava lê a foto antiga e vende a mais. Edição de lotação, check-in e cancelamento usam a mesma trava.
 
-A prova está nos gates: 30 compras simultâneas em cada um de 10 eventos de lotação 5, sempre com 5 aceitas. Com a trava removida, o mesmo teste vendeu 22 ingressos numa rodada e 20 nas outras nove.
+A prova está nos gates: 30 compras simultâneas em cada um de 10 eventos de lotação 5, sempre com 5 aceitas. Com a trava removida, o mesmo teste vende de 12 a 22 ingressos por evento, e oito testes reprovam.
 
 ### Resposta assíncrona do gateway
 
