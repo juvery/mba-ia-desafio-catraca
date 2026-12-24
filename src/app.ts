@@ -1,18 +1,29 @@
+import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.ts';
 import type { Pool } from './db.ts';
+import { registerAccountRoutes } from './features/accounts/routes.ts';
+import { sendNotFound, setupSessions } from './features/accounts/session.ts';
 
 export type AppDeps = { pool: Pool; config: Config };
 
 /** Raiz de composição: monta a aplicação e registra cada feature. */
 export async function buildApp({ pool }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
-  await app.register(formbody);
 
   app.get('/health', async () => {
     await pool.query('SELECT 1');
     return { status: 'ok' };
+  });
+
+  // Páginas HTML: tudo que usa cookie, sessão e formulário fica neste escopo.
+  await app.register(async (pages) => {
+    await pages.register(cookie);
+    await pages.register(formbody);
+    setupSessions(pages, pool);
+    pages.setNotFoundHandler(sendNotFound);
+    registerAccountRoutes(pages, pool);
   });
 
   return app;

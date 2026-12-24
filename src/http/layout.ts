@@ -30,6 +30,7 @@ export function renderPage({ title, nav, notice, body }: PageOptions): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Catraca</title>
+<link rel="icon" href="data:,">
 <style>${CSS}</style>
 </head>
 <body>
