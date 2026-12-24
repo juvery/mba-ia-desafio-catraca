@@ -8,7 +8,9 @@ import { sendNotFound, setupSessions } from './features/accounts/session.ts';
 import { setupManagement } from './features/events/management.ts';
 import { registerOrganizerRoutes } from './features/events/organizer-routes.ts';
 import { registerPublicEventRoutes } from './features/events/public-routes.ts';
+import { createGateway } from './features/purchases/gateway.ts';
 import { type PaymentWorker, startPaymentWorker } from './features/purchases/payment-worker.ts';
+import { registerPurchaseRoutes } from './features/purchases/routes.ts';
 import { handlePageError } from './http/errors.ts';
 
 export type AppDeps = { pool: Pool; config: Config };
@@ -25,6 +27,9 @@ export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstan
   // Na raiz para as seções ficarem alcançáveis por quem monta a aplicação.
   setupManagement(app);
 
+  // Um gateway por aplicação. Quem vende fora das páginas (a API de parceiros) recebe este
+  // mesmo objeto, registrado aqui na raiz.
+  const gateway = createGateway(config.gateway);
   let worker: PaymentWorker | undefined;
   app.addHook('onReady', async () => {
     worker = startPaymentWorker(pool, config.paymentPollMs);
@@ -39,7 +44,8 @@ export async function buildApp({ pool, config }: AppDeps): Promise<FastifyInstan
     pages.setNotFoundHandler(sendNotFound);
     pages.setErrorHandler(handlePageError);
     registerAccountRoutes(pages, pool);
-    registerPublicEventRoutes(pages, pool);
+    registerPublicEventRoutes(pages, pool, gateway);
+    registerPurchaseRoutes(pages, pool);
     registerOrganizerRoutes(pages, pool);
   });
 
