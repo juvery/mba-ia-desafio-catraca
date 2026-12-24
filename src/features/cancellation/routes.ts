@@ -39,7 +39,7 @@ export function registerCancellationRoutes(pages: FastifyInstance, pool: Pool): 
       const { event, status, errors } = result;
       return renderManagement(request, reply, event, { status, errors });
     }
-    await setFlash(request, 'Evento cancelado.');
+    await setFlash(request, 'O evento foi cancelado. Os ingressos confirmados foram estornados.');
     return reply.redirect(`/organizador/eventos/${id}`);
   });
 }

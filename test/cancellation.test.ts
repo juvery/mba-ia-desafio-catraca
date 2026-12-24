@@ -225,7 +225,10 @@ test('F06-C1: o dono cancela pela página de gestão, e o rascunho não', async 
   assert.equal(response.statusCode, 302);
   assert.equal(response.headers.location, `/organizador/eventos/${id}`);
   const after = await manage(id);
-  assert.match(after, /class="aviso" role="status">Evento cancelado\./);
+  assert.match(
+    after,
+    /class="aviso" role="status">O evento foi cancelado\. Os ingressos confirmados/,
+  );
   assert.match(after, /<strong>cancelado<\/strong>/);
 
   const draft = await newEvent('draft');
@@ -308,4 +311,37 @@ test('XF-09 e XF-10: cancelado sai da vitrine e não aceita compra', async () =>
   });
   assert.equal(response.statusCode, 404);
   assert.deepEqual(await ticketStatuses(id), []);
+});
+
+test('XW-02: o cancelamento aparece na API de parceiros', async () => {
+  const id = await newEvent();
+  const headers = { 'x-api-key': 'catraca-parceiro-local' };
+  const get = async (url: string) =>
+    (await ctx.app.inject({ method: 'GET', url: `/api/partner${url}`, headers })).json();
+  const sell = (last: string) =>
+    ctx.app.inject({
+      method: 'POST',
+      url: `/api/partner/events/${id}/purchases`,
+      headers,
+      payload: { buyerEmail: 'alguem@exemplo.com', cardNumber: `400000000000000${last}` },
+    });
+  const listed = async () =>
+    (await get('/events')).some((event: { id: string }) => event.id === id);
+
+  // O rápido confirma antes do cancelamento. O lento ainda está pendente.
+  const fast = (await sell('1')).json().ticketId;
+  await until(async () => (await get(`/tickets/${fast}`)).status === 'confirmed');
+  const slow = (await sell('3')).json().ticketId;
+  assert.equal((await get(`/tickets/${slow}`)).status, 'pending');
+  assert.ok(await listed());
+
+  assert.equal((await a.post(cancelPath(id))).statusCode, 302);
+
+  assert.ok(!(await listed()));
+  const refused = await sell('1');
+  assert.equal(refused.statusCode, 404);
+  assert.deepEqual(refused.json(), { error: 'event_not_available' });
+  await until(async () => (await unprocessed()) === 0);
+  assert.equal((await get(`/tickets/${fast}`)).status, 'refunded');
+  assert.equal((await get(`/tickets/${slow}`)).status, 'cancelled');
 });
