@@ -10,10 +10,14 @@ import {
   type TicketStatus,
 } from '../src/features/purchases/purchases.ts';
 import { createTestApp, type TestApp } from './support/app.ts';
+import { type Client, createClient } from './support/client.ts';
 
 let ctx: TestApp;
+let owner: Client;
 before(async () => {
-  ctx = await createTestApp();
+  // A resposta lenta não vence durante o arquivo: o pendente não depende do relógio.
+  ctx = await createTestApp({ GATEWAY_SLOW_MS: '60000-60000' });
+  owner = await loggedIn('organizador.a@catraca.local', 'catraca-a');
 });
 after(() => ctx.close());
 
@@ -124,17 +128,22 @@ test('F05-C5: check-ins simultâneos do mesmo código liberam uma entrada, em 10
   assert.deepEqual(admitted, Array(10).fill(1));
 });
 
-/** Sonda até alguém neste banco estar parado numa trava, com limite. */
-async function untilBlocked(): Promise<void> {
+/** Sonda até a condição valer, com limite. */
+async function until(condition: () => Promise<boolean>): Promise<void> {
   for (let tries = 0; tries < 500; tries++) {
-    const { rowCount } = await ctx.pool.query(
-      `SELECT 1 FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type = 'Lock'`,
-    );
-    if (rowCount) return;
+    if (await condition()) return;
     await sleep(10);
   }
-  assert.fail('o check-in não esperou pela trava do evento');
+  assert.fail('a condição não se cumpriu em 5 s');
+}
+
+/** Alguém neste banco está parado numa trava. */
+async function someoneBlocked(): Promise<boolean> {
+  const { rowCount } = await ctx.pool.query(
+    `SELECT 1 FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+  );
+  return rowCount !== 0;
 }
 
 test('check-in durante um cancelamento espera e lê o estado novo do evento', async () => {
@@ -146,7 +155,7 @@ test('check-in durante um cancelamento espera e lê o estado novo do evento', as
     await cancelling.query('BEGIN');
     await cancelling.query('SELECT 1 FROM events WHERE id = $1 FOR UPDATE', [id]);
     waiting = attempt(id, ticket.code);
-    await untilBlocked();
+    await until(someoneBlocked);
     await cancelling.query("UPDATE events SET status = 'cancelled' WHERE id = $1", [id]);
     await cancelling.query('COMMIT');
   } finally {
@@ -154,4 +163,136 @@ test('check-in durante um cancelamento espera e lê o estado novo do evento', as
   }
   assert.equal(await waiting, 'event_cancelled');
   assert.equal(await checkedInAt(ticket), null);
+});
+
+// Daqui em diante, pelas páginas.
+
+async function loggedIn(email: string, password: string): Promise<Client> {
+  const client = createClient(ctx.app);
+  await client.login(email, password);
+  return client;
+}
+
+const managementPath = (eventId: string) => `/organizador/eventos/${eventId}`;
+
+const postCheckIn = (client: Client, eventId: string, code: string) =>
+  client.post(`${managementPath(eventId)}/check-in`, { code });
+
+const noticeOf = (body: string) => /<p class="aviso" role="status">([^<]*)<\/p>/.exec(body)?.[1];
+
+/** Envia o código e devolve o aviso da página para onde o check-in redireciona. */
+async function submitCode(eventId: string, code: string, client = owner) {
+  const response = await postCheckIn(client, eventId, code);
+  assert.equal(response.statusCode, 302);
+  assert.equal(response.headers.location, managementPath(eventId));
+  return noticeOf((await client.get(managementPath(eventId))).body);
+}
+
+test('F05-C1 e XF-07: a gestão tem o campo e recusa código de fora do evento', async () => {
+  const id = await newEvent();
+  const sibling = await newTicket(await newEvent());
+  for (const eventId of [id, sibling.eventId]) {
+    const { body } = await owner.get(managementPath(eventId));
+    assert.match(body, /<section id="check-in">[\s\S]*name="code"/);
+    assert.ok(body.includes(`action="${managementPath(eventId)}/check-in"`));
+  }
+  for (const code of ['ZZZZZZZZ', '', sibling.code]) {
+    assert.equal(await submitCode(id, code), 'Ingresso inválido para este evento', code);
+  }
+  assert.equal(await checkedInAt(sibling), null);
+});
+
+test('F05-C2: no evento cancelado a seção perde o campo e o POST segue a ordem', async () => {
+  const id = await newEvent();
+  const used = await newTicket(id);
+  assert.equal(await submitCode(id, used.code), 'Entrada liberada');
+  const first = await checkedInAt(used);
+  const confirmed = await newTicket(id);
+  const declined = await newTicket(id, 'declined');
+  await cancelEvent(id);
+
+  const { body } = await owner.get(managementPath(id));
+  assert.match(
+    body,
+    /<section id="check-in"><h2>Check-in<\/h2><p>Evento cancelado<\/p><\/section>/,
+  );
+  for (const ticket of [confirmed, used, declined]) {
+    assert.equal(await submitCode(id, ticket.code), 'Evento cancelado');
+  }
+  assert.equal(await submitCode(id, 'ZZZZZZZZ'), 'Ingresso inválido para este evento');
+  assert.equal(await checkedInAt(confirmed), null);
+  assert.equal(await checkedInAt(declined), null);
+  assert.equal(await checkedInAt(used), first);
+});
+
+test('F05-C3 e C4: os avisos, e recarregar não repete o check-in', async () => {
+  const id = await newEvent();
+  for (const status of ['pending', 'declined'] as const) {
+    const ticket = await newTicket(id, status);
+    assert.equal(await submitCode(id, ticket.code), 'Ingresso não confirmado', status);
+  }
+  const ticket = await newTicket(id);
+  assert.equal(await submitCode(id, ` ${ticket.code.toLowerCase()}  `), 'Entrada liberada');
+  const first = await checkedInAt(ticket);
+  assert.equal(noticeOf((await owner.get(managementPath(id))).body), undefined);
+  assert.equal(await submitCode(id, ticket.code), 'Ingresso já utilizado');
+  assert.equal(await checkedInAt(ticket), first);
+});
+
+test('F05-C5: 10 POSTs simultâneos do mesmo código, em 5 ingressos', async () => {
+  const id = await newEvent();
+  const doors = await Promise.all(
+    Array.from({ length: 10 }, () => loggedIn('organizador.a@catraca.local', 'catraca-a')),
+  );
+  for (let round = 0; round < 5; round++) {
+    const { code } = await newTicket(id);
+    const notices = await Promise.all(doors.map((door) => submitCode(id, code, door)));
+    assert.deepEqual(
+      notices.sort(),
+      ['Entrada liberada', ...Array(9).fill('Ingresso já utilizado')],
+      `rodada ${round}`,
+    );
+  }
+});
+
+test('F05-C6: outro organizador, participante e visitante não fazem check-in', async () => {
+  const id = await newEvent();
+  const ticket = await newTicket(id);
+  const other = await loggedIn('organizador.b@catraca.local', 'catraca-b');
+  const participant = await loggedIn('participante@catraca.local', 'catraca-p');
+  assert.equal((await postCheckIn(other, id, ticket.code)).statusCode, 404);
+  assert.equal((await postCheckIn(participant, id, ticket.code)).statusCode, 403);
+  const visitor = await postCheckIn(createClient(ctx.app), id, ticket.code);
+  assert.equal(visitor.statusCode, 302);
+  assert.equal(visitor.headers.location, '/entrar');
+  assert.equal(await checkedInAt(ticket), null);
+});
+
+test('XF-08: pendente não entra, aprovado entra e recusado nunca entra', async () => {
+  const id = await newEvent();
+  const participant = await loggedIn('participante@catraca.local', 'catraca-p');
+  const bought = async (cardNumber: string) => {
+    await participant.post(`/eventos/${id}/comprar`, { cardNumber });
+    const { rows } = await ctx.pool.query(
+      'SELECT id, code FROM tickets WHERE event_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [id],
+    );
+    return rows[0] as { id: string; code: string };
+  };
+  const approved = await bought('4000000000000003');
+  const declined = await bought('4000000000000004');
+  for (const { code } of [approved, declined]) {
+    assert.equal(await submitCode(id, code), 'Ingresso não confirmado');
+  }
+
+  // Antecipa a resposta do gateway e espera o worker aplicá-la.
+  await ctx.pool.query('UPDATE payments SET respond_at = now() WHERE ticket_id = ANY($1)', [
+    [approved.id, declined.id],
+  ]);
+  await until(async () => {
+    const tickets = await Promise.all([approved, declined].map((t) => findTicket(ctx.pool, t.id)));
+    return tickets.every((ticket) => ticket?.status !== 'pending');
+  });
+  assert.equal(await submitCode(id, approved.code), 'Entrada liberada');
+  assert.equal(await submitCode(id, declined.code), 'Ingresso não confirmado');
 });
