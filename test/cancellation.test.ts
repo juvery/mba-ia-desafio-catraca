@@ -360,7 +360,8 @@ test('XW-03: depois do cancelamento, o check-in responde Evento cancelado', asyn
   const checkIn = async (code: string) => {
     const response = await a.post(`/organizador/eventos/${id}/check-in`, { code });
     assert.equal(response.statusCode, 302);
-    return /class="aviso" role="status">([^<]*)</.exec(await manage(id))?.[1];
+    const page = await a.get(String(response.headers.location));
+    return /class="aviso" role="status">([^<]*)</.exec(page.body)?.[1];
   };
   assert.equal(await checkIn(entered.code), 'Entrada liberada');
   const enteredAt = async (ticketId: string) =>

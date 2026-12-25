@@ -2,9 +2,16 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from '../../db.ts';
 import { field } from '../../http/form.ts';
 import { html } from '../../http/html.ts';
-import { requireOrganizer, setFlash } from '../accounts/session.ts';
+import { redirectWithNotice, requireOrganizer } from '../accounts/session.ts';
 import { loadOwnedEvent, ownedEvent } from '../events/management.ts';
-import { CHECK_IN_MESSAGES, checkIn } from './checkin.ts';
+import { CHECK_IN_MESSAGES, checkIn, normalizeCode } from './checkin.ts';
+
+const MAX_SHOWN = 40;
+
+/** Corta por caractere, para não partir um par substituto ao meio. */
+function conferredCode(code: string): string {
+  return `Código conferido: ${Array.from(code).slice(0, MAX_SHOWN).join('') || '(vazio)'}`;
+}
 
 export function registerCheckInRoutes(pages: FastifyInstance, pool: Pool): void {
   pages.managementSections.push({
@@ -25,9 +32,13 @@ export function registerCheckInRoutes(pages: FastifyInstance, pool: Pool): void 
   const owner = { preHandler: [requireOrganizer, loadOwnedEvent] };
   pages.post('/organizador/eventos/:id/check-in', owner, async (request, reply) => {
     const event = ownedEvent(request);
-    const result = await checkIn(pool, { event, code: field(request.body, 'code') });
+    const code = normalizeCode(field(request.body, 'code'));
+    const result = await checkIn(pool, { event, code });
     // Redireciona para que recarregar a página não refaça o check-in.
-    await setFlash(request, CHECK_IN_MESSAGES[result]);
-    return reply.redirect(`/organizador/eventos/${event.id}`);
+    return redirectWithNotice(request, reply, {
+      path: `/organizador/eventos/${event.id}`,
+      message: CHECK_IN_MESSAGES[result],
+      detail: conferredCode(code),
+    });
   });
 }

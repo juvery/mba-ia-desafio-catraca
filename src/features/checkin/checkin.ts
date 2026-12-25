@@ -24,10 +24,14 @@ async function lockTicket(tx: Tx, eventId: string, code: string): Promise<Locked
   return rows[0] ?? null;
 }
 
+/** O Postgres não aceita o caractere nulo em texto. */
+export function normalizeCode(code: string): string {
+  return code.replaceAll('\0', '').trim().toUpperCase();
+}
+
 /** A ordem das recusas é a da regra: vale a primeira que se aplica. */
 export function checkIn(pool: Pool, { event, code }: CheckIn): Promise<CheckInResult> {
-  // O Postgres não aceita o caractere nulo em texto.
-  const normalized = code.replaceAll('\0', '').trim().toUpperCase();
+  const normalized = normalizeCode(code);
   return withTransaction(pool, async (tx): Promise<CheckInResult> => {
     // Evento antes do ingresso. O estado vale o lido aqui, depois da trava, não o da página.
     const locked = await lockEvent(tx, event.id);

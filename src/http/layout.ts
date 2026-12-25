@@ -20,10 +20,12 @@ export type PageOptions = {
   nav?: SafeHtml;
   /** Mensagem de uso único vinda da ação anterior. */
   notice?: string | undefined;
+  /** A que o aviso se refere. Fica fora dele, para o texto do aviso continuar literal. */
+  noticeDetail?: string | undefined;
   body: SafeHtml;
 };
 
-export function renderPage({ title, nav, notice, body }: PageOptions): string {
+export function renderPage({ title, nav, notice, noticeDetail, body }: PageOptions): string {
   return html`<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -37,6 +39,7 @@ export function renderPage({ title, nav, notice, body }: PageOptions): string {
 <header><a href="/"><strong>Catraca</strong></a>${nav}</header>
 <main>
 ${notice ? html`<p class="aviso" role="status">${notice}</p>` : null}
+${noticeDetail ? html`<p>${noticeDetail}</p>` : null}
 <h1>${title}</h1>
 ${body}
 </main>

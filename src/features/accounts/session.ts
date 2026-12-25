@@ -3,8 +3,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import type {} from '@fastify/cookie';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Pool } from '../../db.ts';
+import { field } from '../../http/form.ts';
 import { html, type SafeHtml } from '../../http/html.ts';
 import { renderPage } from '../../http/layout.ts';
+import { newId } from '../../shared/ids.ts';
 import type { Role, SessionUser } from './accounts.ts';
 
 export type { SessionUser };
@@ -81,6 +83,39 @@ export async function setFlash(request: FastifyRequest, message: string): Promis
   await writeFlash(request, message);
 }
 
+/**
+ * Redireciona para `path` com um aviso próprio deste envio. Diferente do `setFlash`, dois envios
+ * da mesma sessão não se misturam: cada página só mostra o aviso do seu endereço, uma vez.
+ */
+export async function redirectWithNotice(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  { path, message, detail }: { path: string; message: string; detail: string },
+): Promise<FastifyReply> {
+  // Como no `setFlash`, sem sessão o aviso é ignorado.
+  if (!request.session) return reply.redirect(path);
+  const id = newId('avs_');
+  await request.server.sessionPool.query(
+    'INSERT INTO notices (id, token_hash, path, message, detail) VALUES ($1, $2, $3, $4, $5)',
+    [id, request.session.tokenHash, path, message, detail],
+  );
+  return reply.redirect(`${path}?aviso=${id}`);
+}
+
+type Notice = { message: string; detail: string };
+
+/** Lê e apaga num comando só: o aviso é de uso único, da sessão e do endereço que o gerou. */
+async function takeNotice(request: FastifyRequest): Promise<Notice | undefined> {
+  const id = field(request.query, 'aviso');
+  if (!id || !request.session) return undefined;
+  const { rows } = await request.server.sessionPool.query<Notice>(
+    `DELETE FROM notices WHERE id = $1 AND token_hash = $2 AND path = $3
+     RETURNING message, detail`,
+    [id, request.session.tokenHash, request.url.split('?')[0]],
+  );
+  return rows[0];
+}
+
 function menu(user: SessionUser | null): SafeHtml {
   if (!user) return html`<a href="/entrar">Entrar</a> <a href="/cadastro">Criar conta</a>`;
   const area =
@@ -97,12 +132,21 @@ export async function sendPage(
   reply: FastifyReply,
   { title, body, status = 200 }: SendPageOptions,
 ): Promise<FastifyReply> {
-  const notice = request.session?.flash ?? undefined;
-  if (notice) await writeFlash(request, null);
+  const own = await takeNotice(request);
+  const flash = own ? undefined : (request.session?.flash ?? undefined);
+  if (flash) await writeFlash(request, null);
   return reply
     .code(status)
     .type('text/html; charset=utf-8')
-    .send(renderPage({ title, nav: menu(request.user), notice, body }));
+    .send(
+      renderPage({
+        title,
+        nav: menu(request.user),
+        notice: own?.message ?? flash,
+        noticeDetail: own?.detail,
+        body,
+      }),
+    );
 }
 
 export function sendForbidden(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
