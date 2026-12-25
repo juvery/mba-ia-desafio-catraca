@@ -459,6 +459,14 @@ test('F05-C7: o código conferido sai escapado e cortado em 40 caracteres', asyn
   const long = await open(client, await send(client, id, `${kept}K`));
   assert.ok(long.includes(`${conferred(kept)}</p>`));
   assert.ok(!long.includes(`${kept}K`));
+
+  // O corte é por caractere: um emoji na 40ª posição sai inteiro.
+  const emoji = `${'A'.repeat(39)}🎫`;
+  const split = await open(client, await send(client, id, `${emoji}K`));
+  assert.ok(split.includes(`${conferred(emoji)}</p>`));
+
+  const empty = await open(client, await send(client, id, '   '));
+  assert.ok(empty.includes(`${conferred('(vazio)')}</p>`));
 });
 
 test('F05-C7: o endereço do resultado não leva a mensagem nem o código', async () => {
