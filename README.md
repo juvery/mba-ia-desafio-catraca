@@ -49,7 +49,7 @@ São valores de desenvolvimento, só para o ambiente local.
 | F02 Eventos | 2 | [spec](docs/features/F02-eventos/spec.md) | [plano](docs/features/F02-eventos/plan.md) | [contrato](docs/features/F02-eventos/contract.md) | [pasta](docs/features/F02-eventos/reports) | [2](https://github.com/juvery/mba-ia-desafio-catraca/pull/2) |
 | F03 Compra e pagamento | 3 | [spec](docs/features/F03-compra/spec.md) | [plano](docs/features/F03-compra/plan.md) | [contrato](docs/features/F03-compra/contract.md) | [pasta](docs/features/F03-compra/reports) | [3](https://github.com/juvery/mba-ia-desafio-catraca/pull/3) |
 | F04 API de parceiros | 4 | [spec](docs/features/F04-api-parceiros/spec.md) | [plano](docs/features/F04-api-parceiros/plan.md) | [contrato](docs/features/F04-api-parceiros/contract.md) | [pasta](docs/features/F04-api-parceiros/reports) | [4](https://github.com/juvery/mba-ia-desafio-catraca/pull/4) |
-| F05 Check-in | 4 | [spec](docs/features/F05-checkin/spec.md) | [plano](docs/features/F05-checkin/plan.md) | [contrato](docs/features/F05-checkin/contract.md) | [pasta](docs/features/F05-checkin/reports) | [5](https://github.com/juvery/mba-ia-desafio-catraca/pull/5) |
+| F05 Check-in | 4 | [spec](docs/features/F05-checkin/spec.md) | [plano](docs/features/F05-checkin/plan.md) | [contrato](docs/features/F05-checkin/contract.md) | [pasta](docs/features/F05-checkin/reports) | [5](https://github.com/juvery/mba-ia-desafio-catraca/pull/5) e [8](https://github.com/juvery/mba-ia-desafio-catraca/pull/8) |
 | F06 Cancelamento | 4 | [spec](docs/features/F06-cancelamento/spec.md) | [plano](docs/features/F06-cancelamento/plan.md) | [contrato](docs/features/F06-cancelamento/contract.md) | [pasta](docs/features/F06-cancelamento/reports) | [6](https://github.com/juvery/mba-ia-desafio-catraca/pull/6) |
 | F07 Painel | 5 | [spec](docs/features/F07-painel/spec.md) | [plano](docs/features/F07-painel/plan.md) | [contrato](docs/features/F07-painel/contract.md) | [pasta](docs/features/F07-painel/reports) | [7](https://github.com/juvery/mba-ia-desafio-catraca/pull/7) |
 
@@ -99,7 +99,8 @@ A compra grava o ingresso pendente e o pagamento na mesma transação e responde
 
 - Cada feature foi implementada por um subagente (a F01 teve ainda um ajuste pequeno do orquestrador, antes da avaliação) e avaliada por outro, criado do zero, sem o histórico nem o resumo do primeiro. O avaliador recebe o contrato, o `AGENTS.md` e o produto no ar, e não pode alterar código.
 - Cada avaliação é um arquivo novo, com commit avaliado, modelo, veredito e evidência por item. O gate reprova se um relatório commitado mudar.
-- A F05 foi reprovada na primeira avaliação. O item F05-I10 pedia o campo de check-in também em evento cancelado, o que contradiz a R10. O contrato foi corrigido e um terceiro agente refez a avaliação inteira. Os dois relatórios estão no repositório.
+- A F05 foi reprovada na primeira avaliação. O item F05-I10 pedia o campo de check-in também em evento cancelado, o que contradiz a R10. O contrato foi corrigido e um terceiro agente refez a avaliação inteira.
+- Com a main completa, uma revisão externa achou um defeito que essas avaliações não pegaram: com duas abas da mesma sessão, uma podia mostrar o resultado do check-in da outra. O contrato só testava envios simultâneos com uma sessão para cada um. O critério F05-C7 e o item F05-I13 foram acrescentados, cada envio passou a ter o próprio aviso e a F05 foi avaliada de novo ([PR 8](https://github.com/juvery/mba-ia-desafio-catraca/pull/8)). Os três relatórios da F05 estão no repositório.
 
 ### O que os gates conferem
 

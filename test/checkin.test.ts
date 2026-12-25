@@ -184,8 +184,9 @@ const noticeOf = (body: string) => /<p class="aviso" role="status">([^<]*)<\/p>/
 async function submitCode(eventId: string, code: string, client = owner) {
   const response = await postCheckIn(client, eventId, code);
   assert.equal(response.statusCode, 302);
-  assert.equal(response.headers.location, managementPath(eventId));
-  return noticeOf((await client.get(managementPath(eventId))).body);
+  const location = String(response.headers.location);
+  assert.equal(location.split('?')[0], managementPath(eventId));
+  return noticeOf((await client.get(location)).body);
 }
 
 test('F05-C1 e XF-07: a gestão tem o campo e recusa código de fora do evento', async () => {
@@ -316,4 +317,176 @@ test('XW-01: ingresso vendido pela API entra no check-in e a consulta passa a di
   assert.equal(before.checkedIn, false);
   assert.equal(await submitCode(id, code), 'Entrada liberada');
   assert.deepEqual(await lookup(), { ...before, checkedIn: true });
+});
+
+// F05-C7: várias abas de uma sessão só. "Página do envio" é o endereço do `Location`.
+
+const oneSession = () => loggedIn('organizador.a@catraca.local', 'catraca-a');
+
+async function send(client: Client, eventId: string, code: string): Promise<string> {
+  const response = await postCheckIn(client, eventId, code);
+  assert.equal(response.statusCode, 302);
+  return String(response.headers.location);
+}
+
+const open = async (client: Client, url: string) => (await client.get(url)).body;
+
+const conferred = (code: string) => `Código conferido: ${code}`;
+
+/** Um evento com um ingresso recusado, um confirmado e os dois envios, nesta ordem. */
+async function twoTabs() {
+  const id = await newEvent();
+  const refused = await newTicket(id, 'declined');
+  const confirmed = await newTicket(id);
+  const client = await oneSession();
+  const first = await send(client, id, refused.code);
+  const second = await send(client, id, confirmed.code);
+  return {
+    client,
+    refused: { url: first, code: refused.code, message: 'Ingresso não confirmado' },
+    confirmed: { url: second, code: confirmed.code, message: 'Entrada liberada' },
+  };
+}
+
+type Tab = { url: string; code: string; message: string };
+
+async function assertOwnResult(client: Client, tab: Tab, other: Tab) {
+  const body = await open(client, tab.url);
+  assert.equal(noticeOf(body), tab.message);
+  assert.ok(body.includes(conferred(tab.code)), 'falta o próprio código');
+  assert.ok(!body.includes(other.code), 'apareceu o código do outro envio');
+}
+
+test('F05-C7: duas abas abertas na ordem do envio, cada uma com o próprio resultado', async () => {
+  const { client, refused, confirmed } = await twoTabs();
+  await assertOwnResult(client, refused, confirmed);
+  await assertOwnResult(client, confirmed, refused);
+});
+
+test('F05-C7: duas abas abertas na ordem inversa, cada uma com o próprio resultado', async () => {
+  const { client, refused, confirmed } = await twoTabs();
+  await assertOwnResult(client, confirmed, refused);
+  await assertOwnResult(client, refused, confirmed);
+});
+
+test('F05-C7: salvar outro evento não toma o lugar do resultado', async () => {
+  const id = await newEvent();
+  const other = await newEvent();
+  const ticket = await newTicket(id);
+  const client = await oneSession();
+  const url = await send(client, id, ticket.code);
+  const edit = await client.post(`${managementPath(other)}/editar`, {
+    name: 'Outra porta',
+    startsAt: '2099-07-01T19:00',
+    venue: 'Praça',
+    capacity: '10',
+    price: '10,00',
+  });
+  assert.equal(edit.statusCode, 302);
+  const body = await open(client, url);
+  assert.equal(noticeOf(body), 'Entrada liberada');
+  assert.ok(body.includes(conferred(ticket.code)));
+});
+
+test('F05-C7: o endereço só mostra o resultado à sessão que enviou, no mesmo evento', async () => {
+  const id = await newEvent();
+  const other = await newEvent();
+  const ticket = await newTicket(id);
+  const client = await oneSession();
+  const url = await send(client, id, ticket.code);
+
+  const elsewhere = await open(await oneSession(), url);
+  const stranger = await loggedIn('organizador.b@catraca.local', 'catraca-b');
+  const foreign = await stranger.get(url);
+  assert.equal(foreign.statusCode, 404);
+  const wrongEvent = await open(client, url.replace(id, other));
+  for (const body of [elsewhere, foreign.body, wrongEvent]) {
+    assert.equal(noticeOf(body), undefined);
+    assert.ok(!body.includes(ticket.code));
+  }
+
+  const body = await open(client, url);
+  assert.equal(noticeOf(body), 'Entrada liberada');
+  assert.ok(body.includes(conferred(ticket.code)));
+});
+
+test('F05-C7: 100 pares de envios simultâneos, sem resultado trocado nem vazio', async () => {
+  const id = await newEvent();
+  const refused = await newTicket(id, 'declined');
+  const client = await oneSession();
+  const expected = [
+    [refused.code, 'Ingresso não confirmado'],
+    ['ZZZZZZZZ', 'Ingresso inválido para este evento'],
+  ] as const;
+  const wrong: string[] = [];
+  for (let round = 0; round < 100; round++) {
+    const urls = await Promise.all(expected.map(([code]) => send(client, id, code)));
+    const pages = await Promise.all(urls.map((url) => open(client, url)));
+    for (const [tab, [code, message]] of expected.entries()) {
+      const body = pages[tab] ?? '';
+      if (noticeOf(body) !== message || !body.includes(conferred(code))) {
+        wrong.push(`rodada ${round}, ${code}: ${noticeOf(body)}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('F05-C7: recarregar não repete a mensagem nem o código', async () => {
+  const id = await newEvent();
+  const ticket = await newTicket(id);
+  const client = await oneSession();
+  const url = await send(client, id, ticket.code);
+  const seen = await open(client, url);
+  assert.equal(noticeOf(seen), 'Entrada liberada');
+  assert.ok(seen.includes(conferred(ticket.code)));
+  const enteredAt = await checkedInAt(ticket);
+
+  const reloaded = await open(client, url);
+  assert.equal(noticeOf(reloaded), undefined);
+  assert.ok(!reloaded.includes(ticket.code));
+  assert.equal(await checkedInAt(ticket), enteredAt);
+});
+
+test('F05-C7: o código conferido sai escapado e cortado em 40 caracteres', async () => {
+  const id = await newEvent();
+  const client = await oneSession();
+  const markup = await open(client, await send(client, id, '<b>oi</b>'));
+  assert.ok(markup.includes(conferred('&lt;B&gt;OI&lt;/B&gt;')));
+  assert.doesNotMatch(markup, /<b>oi/i);
+
+  const kept = 'ABCDEFGHIJ'.repeat(4);
+  const long = await open(client, await send(client, id, `${kept}K`));
+  assert.ok(long.includes(`${conferred(kept)}</p>`));
+  assert.ok(!long.includes(`${kept}K`));
+
+  // O corte é por caractere: um emoji na 40ª posição sai inteiro.
+  const emoji = `${'A'.repeat(39)}🎫`;
+  const split = await open(client, await send(client, id, `${emoji}K`));
+  assert.ok(split.includes(`${conferred(emoji)}</p>`));
+
+  const empty = await open(client, await send(client, id, '   '));
+  assert.ok(empty.includes(`${conferred('(vazio)')}</p>`));
+});
+
+test('F05-C7: o endereço do resultado não leva a mensagem nem o código', async () => {
+  const id = await newEvent();
+  const ticket = await newTicket(id);
+  const client = await oneSession();
+  const url = decodeURIComponent(await send(client, id, ticket.code));
+  assert.ok(!url.includes(ticket.code), url);
+  assert.ok(!url.includes('Entrada'), url);
+});
+
+test('sair da conta apaga os avisos da sessão, e só os dela', async () => {
+  const id = await newEvent();
+  const [leaving, staying] = [await oneSession(), await oneSession()];
+  const noticeId = async (client: Client) =>
+    new URL(await send(client, id, 'ZZZZZZZZ'), 'http://catraca').searchParams.get('aviso');
+  const ids = [await noticeId(leaving), await noticeId(staying)];
+
+  assert.equal((await leaving.post('/sair')).statusCode, 302);
+
+  const { rows } = await ctx.pool.query('SELECT id FROM notices WHERE id = ANY($1)', [ids]);
+  assert.deepEqual(rows, [{ id: ids[1] }]);
 });

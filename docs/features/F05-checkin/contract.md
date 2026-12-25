@@ -18,6 +18,7 @@
 | F05-C4 | F05-I06, F05-I07 |
 | F05-C5 | F05-I08 |
 | F05-C6 | F05-I09 |
+| F05-C7 | F05-I13 |
 | XF-07 | F05-I02, F05-I10 |
 | XF-08 | F05-I11 |
 | XW-01 | F05-I12 |
@@ -73,3 +74,14 @@
 ### F05-I12 · Ingresso vendido pela API
 - Quando: o código devolvido pela compra na API, já confirmado, é informado no check-in.
 - Então: `Entrada liberada`, e `GET /api/partner/tickets/<id>` passa de `"checkedIn":false` para `"checkedIn":true`, com `status` ainda `confirmed`.
+
+### F05-I13 · Cada envio mostra o próprio resultado
+- Dado: **uma única sessão** de A, com um ingresso recusado (Y) e vários confirmados (X) do mesmo evento. "Página do envio" é o endereço do `Location` daquele `POST`, aberto com os cookies da mesma sessão.
+- Quando e então:
+  - Dois `POST` sem seguir o redirecionamento, primeiro Y e depois X, e as páginas abertas nas duas ordens possíveis: a de Y traz `Ingresso não confirmado`, e a de X, `Entrada liberada`. Cada uma mostra só o próprio código.
+  - 100 pares de `POST` simultâneos, um com Y e outro com `ZZZZZZZZ`: toda página do envio traz a mensagem do próprio código, sem nenhuma trocada nem vazia.
+  - Um `POST` com X e, antes de abrir a página do envio, a edição de outro evento salva na mesma sessão: o resultado do check-in continua lá.
+  - A página do envio aberta em outra sessão de A, por B e com o id de outro evento de A: nenhuma mostra o resultado, B recebe 404, e a sessão que enviou ainda o vê depois disso.
+  - Página do envio recarregada: a mensagem e o código não aparecem de novo, e o ingresso não muda.
+  - Código `<b>oi</b>`: aparece escapado.
+- O endereço não contém a mensagem nem o código, e o elemento `<p class="aviso" role="status">` traz só o texto literal do brief.

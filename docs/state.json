@@ -6,7 +6,7 @@
     "F02": { "name": "Eventos", "wave": 2, "status": "concluida", "latestReport": "docs/features/F02-eventos/reports/2026-12-24T0832-avaliacao.md" },
     "F03": { "name": "Compra e pagamento", "wave": 3, "status": "concluida", "latestReport": "docs/features/F03-compra/reports/2026-12-24T0847-avaliacao.md" },
     "F04": { "name": "API de parceiros", "wave": 4, "status": "concluida", "latestReport": "docs/features/F04-api-parceiros/reports/2026-12-24T0900-avaliacao.md" },
-    "F05": { "name": "Check-in", "wave": 4, "status": "concluida", "latestReport": "docs/features/F05-checkin/reports/2026-12-24T0914-avaliacao.md" },
+    "F05": { "name": "Check-in", "wave": 4, "status": "concluida", "latestReport": "docs/features/F05-checkin/reports/2026-12-25T0745-avaliacao.md" },
     "F06": { "name": "Cancelamento", "wave": 4, "status": "concluida", "latestReport": "docs/features/F06-cancelamento/reports/2026-12-24T0917-avaliacao.md" },
     "F07": { "name": "Painel", "wave": 5, "status": "concluida", "latestReport": "docs/features/F07-painel/reports/2026-12-24T0935-avaliacao.md" }
   }
