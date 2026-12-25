@@ -469,3 +469,16 @@ test('F05-C7: o endereço do resultado não leva a mensagem nem o código', asyn
   assert.ok(!url.includes(ticket.code), url);
   assert.ok(!url.includes('Entrada'), url);
 });
+
+test('sair da conta apaga os avisos da sessão, e só os dela', async () => {
+  const id = await newEvent();
+  const [leaving, staying] = [await oneSession(), await oneSession()];
+  const noticeId = async (client: Client) =>
+    new URL(await send(client, id, 'ZZZZZZZZ'), 'http://catraca').searchParams.get('aviso');
+  const ids = [await noticeId(leaving), await noticeId(staying)];
+
+  assert.equal((await leaving.post('/sair')).statusCode, 302);
+
+  const { rows } = await ctx.pool.query('SELECT id FROM notices WHERE id = ANY($1)', [ids]);
+  assert.deepEqual(rows, [{ id: ids[1] }]);
+});
