@@ -181,6 +181,7 @@ Formato: identificador, regras cobertas e o que precisa ser verdade.
 - **F05-C4** (R10): ingresso confirmado exibe `Entrada liberada` na primeira vez e `Ingresso já utilizado` nas seguintes.
 - **F05-C5** (R10): dois check-ins simultâneos do mesmo código liberam exatamente uma entrada.
 - **F05-C6** (R13): só o dono do evento faz check-in nele; para os demais organizadores a resposta é 404 e o ingresso não muda.
+- **F05-C7** (R10): cada envio mostra o próprio resultado, uma vez, junto do código conferido, mesmo com envios simultâneos na mesma sessão.
 
 ### F06 · Cancelamento
 

@@ -6,3 +6,4 @@
 4. `test/checkin.test.ts` cobrindo F05-C1 a F05-C6, XF-07 e XF-08.
 5. Depois de F04 entrar na main: trazer a main para a branch, resolver conflitos e cobrir XW-01.
 6. Gates verdes e PR.
+7. Correção do aviso (F05-C7): primeiro os testes de vários envios na mesma sessão, que falham com `setFlash`; depois a tabela `notices`, `redirectWithNotice` e o código conferido na página. Nova avaliação e PR próprio.

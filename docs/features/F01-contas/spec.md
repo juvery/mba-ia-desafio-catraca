@@ -11,12 +11,17 @@ Critérios no PRD: F01-C1 a F01-C6. Provê identidade e guarda para F02 e F03.
 | Papel | Coluna `role` (`participant` ou `organizer`). O cadastro grava `participant` fixo e ignora campos extras. | Papel vindo do formulário. |
 | CSRF | Cookie `SameSite=Lax` e, em `POST`, recusa (403) quando o cabeçalho `Origin` existe e o host difere do `Host`. Sem `Origin`, segue. | Token por formulário: mais peças para o mesmo efeito num produto local. |
 | Mensagem entre páginas | Coluna `flash` na sessão, lida e apagada na primeira página renderizada. | Mensagem na URL: reaparece ao recarregar e pode ser forjada, o que seria grave no check-in. |
+| Aviso por envio | Tabela `notices`, com id aleatório no endereço e leitura por `DELETE ... RETURNING`, que exige a mesma sessão e o mesmo caminho. Usado quando dois envios da mesma sessão não podem se misturar (check-in). | Trocar o `flash` em todas as ações: nelas não há resultado a confundir. |
 | Seed | `INSERT ... ON CONFLICT (email) DO UPDATE`, em toda subida, com ids fixos. | Seed só com banco vazio: não repara conta alterada. |
 
 ## Banco (`migrations/010_accounts.sql`)
 
 - `users`: `id text PK` (prefixo `usr_`), `name`, `email` (minúsculo, único), `password_hash`, `role` com `CHECK`, `created_at`.
 - `sessions`: `token_hash text PK`, `user_id FK ON DELETE CASCADE`, `flash text NULL`, `created_at`, `expires_at`.
+
+## Banco (`migrations/040_notices.sql`)
+
+- `notices`: `id text PK` (`avs_`), `token_hash FK sessions ON DELETE CASCADE`, `path`, `message`, `detail`, `created_at`. Um aviso por envio. Quem lê apaga no mesmo comando.
 
 ## Rotas
 
@@ -38,7 +43,8 @@ Critérios no PRD: F01-C1 a F01-C6. Provê identidade e guarda para F02 e F03.
 type SessionUser = { id: string; name: string; email: string; role: 'participant' | 'organizer' };
 request.user: SessionUser | null            // preenchido num hook, para toda página HTML
 requireOrganizer, requireParticipant        // preHandler: visitante -> 302 /entrar?next=...; papel errado -> 403
-setFlash(request, message): Promise<void>
+setFlash(request, message): Promise<void>    // um só por sessão: o seguinte substitui o anterior
+redirectWithNotice(request, reply, { path, message, detail })  // aviso próprio do envio, em ?aviso=<id>
 sendPage(request, reply, { title, body, status? })  // layout com menu conforme o papel e o flash
 ```
 
