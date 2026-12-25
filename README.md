@@ -100,7 +100,7 @@ A compra grava o ingresso pendente e o pagamento na mesma transação e responde
 - Cada feature foi implementada por um subagente (a F01 teve ainda um ajuste pequeno do orquestrador, antes da avaliação) e avaliada por outro, criado do zero, sem o histórico nem o resumo do primeiro. O avaliador recebe o contrato, o `AGENTS.md` e o produto no ar, e não pode alterar código.
 - Cada avaliação é um arquivo novo, com commit avaliado, modelo, veredito e evidência por item. O gate reprova se um relatório commitado mudar.
 - A F05 foi reprovada na primeira avaliação. O item F05-I10 pedia o campo de check-in também em evento cancelado, o que contradiz a R10. O contrato foi corrigido e um terceiro agente refez a avaliação inteira.
-- Depois da entrega da main, uma revisão externa achou um defeito que essas avaliações não pegaram: com duas abas da mesma sessão, uma podia mostrar o resultado do check-in da outra. O contrato só testava envios simultâneos com uma sessão para cada um. O critério F05-C7 e o item F05-I13 foram acrescentados, cada envio passou a ter o próprio aviso e a F05 foi avaliada de novo ([PR 8](https://github.com/juvery/mba-ia-desafio-catraca/pull/8)). Os três relatórios da F05 estão no repositório.
+- Com a main completa, uma revisão externa achou um defeito que essas avaliações não pegaram: com duas abas da mesma sessão, uma podia mostrar o resultado do check-in da outra. O contrato só testava envios simultâneos com uma sessão para cada um. O critério F05-C7 e o item F05-I13 foram acrescentados, cada envio passou a ter o próprio aviso e a F05 foi avaliada de novo ([PR 8](https://github.com/juvery/mba-ia-desafio-catraca/pull/8)). Os três relatórios da F05 estão no repositório.
 
 ### O que os gates conferem
 
